@@ -2,6 +2,8 @@
 
 一个 Linux 主机上的 AndroidWorld、MobileWorld 和 MobileGym 官方评测入口。项目方运行自己的 HTTP 策略服务。每个任务只向策略传递指令、截图和该任务允许的交互信息。策略服务不知道评分器、模拟器内部状态、参考答案或其他任务的会话。
 
+已经在同一台机器上安装过的使用者可直接阅读[同机复用指南](docs/local-use.md)，从自己的项目启动评测。
+
 ## 目录与边界
 
 ```text
@@ -81,6 +83,10 @@ git submodule status
 - **AndroidWorld** 需要 KVM、JDK 17、curl、unzip、adb 和专用的 Pixel 6 API 33 Google APIs x86_64 AVD。安装脚本下载命令行工具，运行 Google 的 SDK 安装向导，由使用者阅读和决定是否接受许可。新建 AVD 后调用一次官方初始化，失败可重跑安装脚本。已有 AVD 默认视为已初始化，只有自备的全新专用 AVD 才需另跑 `python3 evaluate.py androidworld --setup`。评测会改变设备数据，禁止使用个人设备。默认使用控制台 5554、adb 5555、gRPC 8554。
 
 任一安装会准备启动器，也可单独执行 `bash scripts/setup.sh launcher`。如果机器上有多个 uv 版本，用 `UV_BIN` 指定路径。各基准的安装和检查互不依赖。复制 `configs/local.example.yaml` 为 `configs/local.yaml` 后按需覆盖本机设备、端口和路径。相对路径按本仓库根目录解析。不要复制他人的虚拟环境、密钥、缓存和运行结果。
+
+AndroidWorld 的应用缓存和临时文件位于 `<avd_home>/tmp/`。AndroidEnv 1.2.3 在每次启动时另行请求[官方无障碍服务 APK](https://storage.googleapis.com/android_env-tasks/2024.05.13-accessibility_forwarder.apk)。网络不稳定时，可将该原始文件保存至 `<avd_home>/2024.05.13-accessibility_forwarder.apk`，默认目录为 `cache/androidworld/`。独立评测进程只对该地址的 GET 请求使用经 SHA-256 校验的原文件，仍由 AndroidEnv 安装。缺少该文件时使用原下载流程，校验失败则停止。该文件不包含在 Git 仓库中。
+
+API 33 冷启动后可能丢失 AndroidWorld 的 `/data/data/android_world/snapshots`。首次初始化会在专用模拟器的 `/data/local/mobilebench/snapshots` 保存官方应用快照的副本。后续启动仅在原目录消失时恢复该副本，核对全部应用目录后才进入官方评测。若自备 AVD 缺少初始快照，请先确认它是可重置的专用设备，再运行 `python3 evaluate.py androidworld --setup`。若出现 `Failed to automatically setup app`，按官方提示检查应用的首次启动界面，详见[验证记录](docs/verification.md)。
 
 ## 先跑一题
 

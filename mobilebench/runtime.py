@@ -118,6 +118,10 @@ def launch(plan, manifest, setup=False):
     env = environment(plan)
     cwd = source(bench)
     if bench == "androidworld":
+        from .androidworld import require_avd
+
+        require_avd(plan["local"], setup=setup)
+        Path(env["TMPDIR"]).mkdir(mode=0o700, exist_ok=True)
         cwd = ROOT
         marker = ROOT / ".envs/androidworld/upstream.sha"
         if not marker.is_file() or marker.read_text().strip() != plan["upstream"]:
@@ -134,7 +138,9 @@ def launch(plan, manifest, setup=False):
         with process(command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as worker:
             for line in worker.stdout:
                 log.write(line)
-                if not setup:
+                if setup:
+                    log.flush()
+                else:
                     sys.stdout.buffer.write(line)
                     sys.stdout.buffer.flush()
             if code := worker.wait():

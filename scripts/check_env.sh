@@ -30,12 +30,14 @@ def check(bench):
     def probe(code):
         subprocess.run([python, "-B", "-c", code], env=env, cwd=cwd, check=True)
     if bench == "androidworld":
+        from mobilebench.androidworld import _cached_forwarder, require_avd
         probe("from android_world import registry, suite_utils; from android_world.env import env_launcher")
         if (python.parents[1]/"upstream.sha").read_text().strip() != plan["upstream"]:
             raise RuntimeError("Wrong AndroidWorld wheel revision")
         require(local["adb"], True)
         require(local["emulator"], True)
-        require(Path(local["avd_home"])/(local["avd"]+".ini"))
+        require_avd(local)
+        _cached_forwarder(Path(local["avd_home"]))
     if bench == "mobileworld":
         probe("from mobile_world.runtime.client import AndroidEnvClient")
         require(python.with_name("mw"), True)

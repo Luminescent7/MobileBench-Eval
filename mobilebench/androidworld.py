@@ -3,6 +3,7 @@
 import argparse
 from contextlib import closing, contextmanager
 import hashlib
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,30 @@ import signal
 import socket
 import subprocess
 import time
+from urllib import request, response
+
+
+_FORWARDER_URL = "https://storage.googleapis.com/android_env-tasks/2024.05.13-accessibility_forwarder.apk"
+_FORWARDER_SHA256 = "97a56a544e44d79f9b3181fc7dbdd72cffa908efd3d53c82afad1773061a350a"
+
+
+def _cached_forwarder(home):
+    """AndroidEnv 1.2.3 requests the same APK on every launch, even on an initialized AVD."""
+    apk = home / _FORWARDER_URL.rsplit("/", 1)[1]
+    if not apk.is_file():
+        return None
+    data = apk.read_bytes()
+    if hashlib.sha256(data).hexdigest() != _FORWARDER_SHA256:
+        raise ValueError(f"Cached APK failed SHA-256 verification: {apk}")
+
+    class ForwarderCache(request.BaseHandler):
+        def default_open(self, req):
+            if req.get_method() == "GET" and req.full_url == _FORWARDER_URL:
+                reply = response.addinfourl(BytesIO(data), {}, _FORWARDER_URL, 200)
+                reply.msg = "OK"
+                return reply
+
+    return ForwarderCache()
 
 
 def _digests(native):
@@ -106,11 +131,45 @@ def _make_agent(env, name):
     return HttpAgent(env, name=name, transition_pause=None)
 
 
+def require_avd(local, setup=False):
+    """An interrupted installation can leave a valid .ini without any benchmark apps."""
+    home, name = Path(local["avd_home"]), local["avd"]
+    if not (home / f"{name}.ini").is_file():
+        raise FileNotFoundError(f"Missing AVD {name} in {home}. Run bash scripts/setup_androidworld.sh")
+    if not setup and (home / f"{name}.mobilebench-pending").exists():
+        raise RuntimeError(
+            "AndroidWorld initialization is incomplete. Resume with bash scripts/setup_androidworld.sh"
+        )
+
+
+def _sync_snapshots(controller, files, native, packages, *, setup):
+    """Preserve the official app snapshots that API 33 can remove on cold boot."""
+    backup = "/data/local/mobilebench/snapshots"
+
+    def verify(path):
+        missing = [pkg for pkg in packages if not files.check_directory_exists(f"{path}/{pkg}", controller)]
+        if missing:
+            raise RuntimeError(f"Missing AndroidWorld snapshots in {path}: {missing}. Reinitialize the AVD.")
+
+    if setup:
+        verify(native)
+        files.clear_directory(backup, controller)
+        files.copy_dir(native, backup, controller)
+        verify(backup)
+    else:
+        if not files.check_directory_exists(native, controller):
+            verify(backup)
+            files.copy_dir(backup, native, controller)
+        verify(native)
+
+
 def _check_ports(*ports):
     for port in ports:
         with socket.socket() as sock:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 sock.bind(("127.0.0.1", port))
+                sock.listen()
             except OSError as exc:
                 raise RuntimeError(f"AndroidWorld requires a free local port {port}") from exc
 
@@ -129,12 +188,21 @@ def _emulator(plan):
         "-no-window",
         "-no-audio",
         "-no-snapshot",
+        "-no-metrics",
         "-port",
         str(console),
         "-grpc",
         str(grpc),
+        # A bare -grpc listens on every interface. Keep the SDK's local
+        # endpoint and permit only the four RPCs used by AndroidEnv.
+        "-grpc-use-jwt",
+        "-grpc-allowlist",
+        str(Path(__file__).resolve().parents[1] / "configs/androidworld-grpc.json"),
     ]
-    process = subprocess.Popen(cmd, env={**os.environ, "ANDROID_AVD_HOME": home})
+    # The emulator treats http_proxy as a proxy for all guest TCP traffic,
+    # including AndroidEnv's accessibility connection back to 10.0.2.2.
+    env = {k: v for k, v in os.environ.items() if k.lower() != "http_proxy"}
+    process = subprocess.Popen(cmd, env={**env, "ANDROID_AVD_HOME": home})
     try:
         deadline = time.monotonic() + 300
         while time.monotonic() < deadline:
@@ -197,12 +265,31 @@ def main():
     parser.add_argument("--setup", action="store_true")
     args = parser.parse_args()
     plan = json.loads(args.plan.read_text())
-    from android_world.env import env_launcher
+    from android_world.env import adb_utils, device_constants, env_launcher
+    from android_world.env.setup_device import setup
+    from android_world.utils import file_utils
 
     signal.signal(signal.SIGTERM, _terminate)
+    # Only this benchmark's dedicated worker uses the optional local download.
+    cache = _cached_forwarder(Path(plan["local"]["avd_home"]))
+    if cache is not None:
+        request.install_opener(request.build_opener(cache))
     with _emulator(plan) as options:
         with closing(env_launcher.load_and_setup_env(emulator_setup=args.setup, **options)) as env:
-            if not args.setup:
+            packages = [app.package_name() for app in setup._APPS]
+            _sync_snapshots(
+                env.controller, file_utils, device_constants.SNAPSHOT_DATA, packages, setup=args.setup
+            )
+            if args.setup:
+                # Flush Android's delayed app permission updates and the new
+                # snapshot files before shutting down the dedicated emulator.
+                adb_utils.check_ok(
+                    adb_utils.issue_generic_request(
+                        ["shell", "cmd", "appops", "write-settings"], env.controller
+                    )
+                )
+                adb_utils.check_ok(adb_utils.issue_generic_request(["shell", "sync"], env.controller))
+            else:
                 _evaluate(plan, env)
 
 

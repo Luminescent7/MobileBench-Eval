@@ -70,6 +70,9 @@ def environment(plan):
         if not k.startswith(("PYTHON", "MOBILEGYM", "MACU_", "CUA_", "NATIVE_MACU", "OPENAI_"))
         and k not in {"VIRTUAL_ENV", "CONDA_PREFIX"}
     }
+    # Keep the host's direct download routes alongside the local policy and emulator.
+    bypass = env.get("no_proxy") or env.get("NO_PROXY")
+    no_proxy = "localhost,127.0.0.1" + ("," + bypass if bypass else "")
     env.update(
         PATH=f"{bin_dir}:{env['PATH']}",
         VIRTUAL_ENV=str(bin_dir.parent),
@@ -79,8 +82,8 @@ def environment(plan):
         PLAYWRIGHT_BROWSERS_PATH=str(ROOT / "cache/playwright"),
         MOBILEBENCH_AGENT_URL=plan["agent_url"],
         MOBILEBENCH_BENCHMARK=bench,
-        NO_PROXY="localhost,127.0.0.1",
-        no_proxy="localhost,127.0.0.1",
+        NO_PROXY=no_proxy,
+        no_proxy=no_proxy,
     )
     if bench == "androidworld":
         env.update(
@@ -88,6 +91,8 @@ def environment(plan):
             ANDROID_HOME=plan["local"]["sdk"],
             ANDROID_SDK_ROOT=plan["local"]["sdk"],
             ANDROID_AVD_HOME=plan["local"]["avd_home"],
+            # Upstream uses fixed temporary filenames and an APK cache below tempfile.gettempdir().
+            TMPDIR=str(Path(plan["local"]["avd_home"]) / "tmp"),
         )
     return env
 

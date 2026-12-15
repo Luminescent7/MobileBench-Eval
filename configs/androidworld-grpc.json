@@ -1,0 +1,9 @@
+{
+  "unprotected": [
+    "/android.emulation.control.EmulatorController/getStatus",
+    "/android.emulation.control.EmulatorController/getScreenshot",
+    "/android.emulation.control.EmulatorController/sendKey",
+    "/android.emulation.control.EmulatorController/sendTouch"
+  ],
+  "allowlist": []
+}
