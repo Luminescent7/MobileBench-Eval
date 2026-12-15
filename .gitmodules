@@ -1,0 +1,9 @@
+[submodule "upstream/android_world"]
+	path = upstream/android_world
+	url = https://github.com/google-research/android_world.git
+[submodule "upstream/MobileWorld"]
+	path = upstream/MobileWorld
+	url = https://github.com/Tongyi-MAI/MobileWorld.git
+[submodule "upstream/mobilegym"]
+	path = upstream/mobilegym
+	url = https://github.com/Purewhiter/mobilegym.git

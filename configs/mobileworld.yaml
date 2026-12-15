@@ -1,0 +1,5 @@
+max_round: 50
+step_wait_time: 3
+max_concurrency: 1
+enable_mcp: false
+enable_user_interaction: false

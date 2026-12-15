@@ -1,0 +1,7 @@
+split: test
+sample_seed: 42
+sample_n: null
+repeat_n: 1
+parallel: 128
+processes: 16
+browsers: 16

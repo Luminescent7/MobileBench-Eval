@@ -1,0 +1,14 @@
+# Copy to configs/local.yaml only for machine-specific overrides.
+# Relative paths resolve from the MobileBench-Eval repository.
+sdk: cache/sdk
+avd_home: cache/androidworld
+avd: AndroidWorldAvd
+console_port: 5554
+grpc_port: 8554
+# adb: /path/to/platform-tools/adb
+# emulator: /path/to/emulator/emulator
+# docker: /usr/bin/docker
+mobileworld_image: ghcr.io/tongyi-mai/mobile_world:latest
+mobileworld_env_file: configs/mobileworld.env
+gym_port: 14180
+# nginx: /path/to/nginx
