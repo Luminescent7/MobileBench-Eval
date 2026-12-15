@@ -17,6 +17,13 @@ DONE = {"action": "COMPLETE"}
 
 
 def actions(goal):
+    if goal == "关闭07:00的闹钟":
+        return [
+            {"action": "AWAKE", "value": "clock"},
+            {"action": "SWIPE", "point1": [444, 810], "point2": [442, 375]},
+            {"action": "CLICK", "point": [860, 676]},
+            DONE,
+        ]
     if "Open the contacts app." in goal:
         return [
             {"action": "AWAKE", "value": "contacts"},
@@ -45,6 +52,7 @@ def actions(goal):
         ("androidworld", "OpenAppTaskEval", "SportsTrackerLongestDistanceActivity"),
         ("mobileworld", "ChangeWallpaperTask", "AcceptMeetingTask"),
         ("mobilegym", None, "clock.ToggleAlarm"),
+        ("mobilegym", "clock.ToggleAlarm", None),
     ],
 )
 def test_device(tmp_path, bench, positive, negative):
@@ -55,7 +63,7 @@ def test_device(tmp_path, bench, positive, negative):
     def policy(path, req):
         session = req["session_id"]
         if path == "/reset":
-            sessions[session] = [DONE] if bench == "mobilegym" else actions(req["instruction"])
+            sessions[session] = [DONE] if bench == "mobilegym" and negative else actions(req["instruction"])
         elif path == "/act":
             assert req["screenshot"].startswith("data:image/")
             return sessions[session][req["step"] - 1]
@@ -71,11 +79,11 @@ def test_device(tmp_path, bench, positive, negative):
         "--output",
         str(run),
         "--task",
-        negative,
+        negative or positive,
         "--agent-name",
         "scripted-control",
     ]
-    if positive:
+    if bench != "mobilegym":
         cmd.extend(["--task", positive])
     else:
         cmd.extend(["--parallel", "1"])
@@ -91,9 +99,9 @@ def test_device(tmp_path, bench, positive, negative):
     assert not sessions
     report = json.loads((run / "summary.json").read_text())
     assert report["error"] == 0 and report["complete"]
-    if positive:
+    if bench != "mobilegym":
         module = androidworld if bench == "androidworld" else mobileworld
         assert module.read_native(run / "native")["scores"] == {positive: 1, negative: 0}
     else:
-        assert report["success_rate"] == 0
+        assert report["success_rate"] == int(positive is not None)
     subprocess.run([*cmd, "--resume", str(run)], check=True)

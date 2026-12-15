@@ -16,6 +16,8 @@ python3 evaluate.py mobilegym --dry-run
 
 不要直接拷贝已安装的 `.envs/`。其中解释器可能依赖原机器上的绝对路径。共享主机上的不同用户应有自己的配置、服务端口、运行目录和专用 AVD。按需复用只读下载缓存。官方应用、数据、镜像和工具各自的许可证仍然适用。
 
+本地使用 Git bundle 创建独立克隆，以三个同版本官方 Git 缓存及本地下载缓存代替远端下载。重新创建启动器和 MobileGym 的虚拟环境、构建 nginx 与前端、解压数据并启动真实浏览器后，单题验收和续跑通过。该检查没有测试从公网重新下载所有依赖。
+
 ## 可复现实验
 
 | 项目 | 验证方式 | 观测 |
@@ -23,7 +25,7 @@ python3 evaluate.py mobilegym --dry-run
 | 上游完整性 | `git submodule status` 和三个工作树状态 | 三个 gitlink 与各自 HEAD 一致，无上游源码差异 |
 | AndroidWorld | 用固定源码归档构建官方 wheel，加载 registry 和 create_suite | 116 个任务。模拟设备下运行官方检查点与聚合测试。实际 API 33 AVD 尚未完成，安装机未接受 Android SDK 许可 |
 | MobileWorld | 官方镜像、KVM 和 `mw eval`，使用脚本化 HTTP 策略 | ChangeWallpaperTask 得到 1，AcceptMeetingTask 得到 0。2 题均有原生结果，重复执行识别已完成，临时容器被回收。未验证带外部凭据的 MCP 或模拟用户 |
-| MobileGym 串行 | 官方 preview、Chromium、clock.ToggleAlarm，立即声明完成 | 1 条原生结果，0 执行错误，官方判为假完成 |
+| MobileGym 串行 | 官方 preview、Chromium、clock.ToggleAlarm，种子 42 | 直接声明完成得 0 分，打开时钟、滑动找到 07:00 的闹钟并点击关闭后再声明完成得 1 分，两轮均无执行错误 |
 | MobileGym 并行 | 官方 nginx 网关，128 并发、16 进程、16 浏览器，16 个任务 | 实际启动 16 个分片，16 条原生结果，0 执行错误。本次仅有 16 题，未测试持续满载 |
 | MobileGym 恢复 | 使用 4 题实验副本，保留其中 2 条原生记录，在副本上调用官方 resume | 只补跑 2 题，最终 4 条不同结果 |
 | 外部项目接入 | 单模型和多 Agent 的两种服务，模拟推理端点与真实 MobileGym 浏览器 | 两种接入均完成单题及已完成续跑。未加载 GPU 权重，未跑三套完整榜单 |
